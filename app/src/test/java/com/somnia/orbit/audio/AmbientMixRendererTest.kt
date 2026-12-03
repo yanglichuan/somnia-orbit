@@ -24,7 +24,27 @@ class AmbientMixRendererTest {
     }
 
     @Test
-    fun `all ten channels at full volume remain bounded and non-zero`() {
+    fun `every single one of all 24 channels renders finite audible stereo signal`() {
+        val buffer = ShortArray(4096 * 2)
+        SoundChannelId.entries.forEach { channelId ->
+            val renderer = AmbientMixRenderer(sampleRate = 44_100)
+            renderer.updateChannels(
+                listOf(SoundChannelState(id = channelId, volume = 0.85f, pan = 0f, isActive = true))
+            )
+            renderer.updatePlaybackEnvelope(isAmbientPlaying = true, masterVolume = 1f, timerFadeMultiplier = 1f)
+            // Render multiple buffers so sparse periodic sounds (clock/drips/thunder) fire cleanly
+            var maxRms = 0f
+            repeat(12) {
+                val metrics = renderer.renderBuffer(buffer, 4096)
+                assertTrue("Channel $channelId RMS out of bounds: ${metrics.rmsEnergy}", metrics.rmsEnergy in 0f..1f)
+                if (metrics.rmsEnergy > maxRms) maxRms = metrics.rmsEnergy
+            }
+            assertTrue("Expected audible output for $channelId, got maxRms=$maxRms", maxRms > 0.003f)
+        }
+    }
+
+    @Test
+    fun `all 24 channels at full volume remain safely soft-clipped and finite`() {
         val renderer = AmbientMixRenderer(sampleRate = 44_100)
         val allMaxChannels = SoundChannelId.entries.map { id ->
             SoundChannelState(id = id, volume = 1f, pan = 0f, isActive = true)
@@ -33,11 +53,10 @@ class AmbientMixRendererTest {
         renderer.updatePlaybackEnvelope(isAmbientPlaying = true, masterVolume = 1f, timerFadeMultiplier = 1f)
 
         val buffer = ShortArray(2048 * 2)
-        // Render two buffers so gain slew reaches full active signal.
         renderer.renderBuffer(buffer, 2048)
         val metrics = renderer.renderBuffer(buffer, 2048)
 
-        assertTrue("Expected audible RMS energy, got ${metrics.rmsEnergy}", metrics.rmsEnergy > 0.01f)
+        assertTrue("Expected audible RMS energy, got ${metrics.rmsEnergy}", metrics.rmsEnergy > 0.02f)
         assertTrue("Expected finite RMS <= 1.0f", metrics.rmsEnergy in 0.0f..1.0f)
         assertEquals(16, metrics.spectrumBands.size)
         assertTrue(metrics.spectrumBands.all { it in 0f..1f })
@@ -56,7 +75,6 @@ class AmbientMixRendererTest {
         val loudMetrics = renderer.renderBuffer(buffer, 4096)
 
         renderer.updatePlaybackEnvelope(isAmbientPlaying = true, masterVolume = 1f, timerFadeMultiplier = 0.05f)
-        // Allow slew filter to settle at lower fade gain
         repeat(3) { renderer.renderBuffer(buffer, 4096) }
         val fadedMetrics = renderer.renderBuffer(buffer, 4096)
 
@@ -67,10 +85,10 @@ class AmbientMixRendererTest {
     }
 
     @Test
-    fun `one-shot chime renders audio even when ambient layers are paused`() {
+    fun `one-shot chimes and harp plucks render audio with stereo echo tail`() {
         val renderer = AmbientMixRenderer(sampleRate = 44_100)
         renderer.updatePlaybackEnvelope(isAmbientPlaying = false, masterVolume = 0.9f, timerFadeMultiplier = 1f)
-        renderer.triggerChime(InteractiveChimeType.LANTERN_RELEASE, 0.5f)
+        renderer.triggerChime(InteractiveChimeType.HARP_PLUCK, 0.5f)
 
         val buffer = ShortArray(1024 * 2)
         val metrics = renderer.renderBuffer(buffer, 1024)

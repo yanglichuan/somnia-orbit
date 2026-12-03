@@ -149,7 +149,7 @@ fun SoundscapeScreen(
 
         item {
             SectionTitleWithAction(
-                title = "10 轨实时声场混音台",
+                title = "24 轨实时声场混音台",
                 actionLabel = "存为专属",
                 actionIcon = Icons.Outlined.BookmarkAdd,
                 onActionClick = viewModel::openSaveDialog
@@ -460,6 +460,17 @@ private fun SoundChannelMixerCard(
                             style = MaterialTheme.typography.titleMedium,
                             color = if (channelState.isActive) colors.inkPrimary else colors.inkSecondary
                         )
+                        Surface(
+                            shape = RoundedCornerShape(999.dp),
+                            color = colors.elevatedSurface
+                        ) {
+                            Text(
+                                text = channelState.id.category.label,
+                                style = MaterialTheme.typography.labelSmall,
+                                color = colors.inkMuted,
+                                modifier = Modifier.padding(horizontal = 7.dp, vertical = 2.dp)
+                            )
+                        }
                         if (channelState.isActive) {
                             Text(
                                 text = "${(channelState.volume * 100).toInt()}%",

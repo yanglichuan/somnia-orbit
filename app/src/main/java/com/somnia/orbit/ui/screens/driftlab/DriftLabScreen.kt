@@ -107,7 +107,9 @@ fun DriftLabScreen(viewModel: DriftLabViewModel) {
                 onReleaseLantern = viewModel::releaseWorryLantern
             )
             DriftToyTab.RIPPLE_POND -> RipplePondToy(
+                selectedInstrument = state.pondInstrument,
                 isAutoRainEnabled = state.isPondAutoRainEnabled,
+                onSelectInstrument = viewModel::selectPondInstrument,
                 onToggleAutoRain = viewModel::togglePondAutoRain,
                 onTriggerWaterNote = viewModel::triggerWaterDropChime
             )

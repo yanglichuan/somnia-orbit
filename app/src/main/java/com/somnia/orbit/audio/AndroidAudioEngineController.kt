@@ -216,12 +216,27 @@ class AndroidAudioEngineController(
 
     override fun applyInspireRandomMix() {
         val random = Random(System.currentTimeMillis())
-        val picked = SoundChannelId.entries.shuffled(random).take(3 + random.nextInt(2))
+        val weatherOrWater = SoundChannelId.entries.filter {
+            it.category == com.somnia.orbit.domain.model.SoundCategory.WEATHER ||
+                it.category == com.somnia.orbit.domain.model.SoundCategory.WATER
+        }.random(random)
+        val cozy = SoundChannelId.entries.filter {
+            it.category == com.somnia.orbit.domain.model.SoundCategory.COZY
+        }.random(random)
+        val tonal = SoundChannelId.entries.filter {
+            it.category == com.somnia.orbit.domain.model.SoundCategory.TONAL
+        }.random(random)
+
+        val picked = mutableListOf(weatherOrWater, cozy, tonal)
+        if (random.nextBoolean()) {
+            val extra = SoundChannelId.entries.filterNot { it in picked }.random(random)
+            picked.add(extra)
+        }
         val volumes = picked.associateWith { channel ->
             when (channel) {
-                SoundChannelId.BINAURAL_DELTA -> 0.35f + random.nextFloat() * 0.15f
-                SoundChannelId.DISTANT_THUNDER -> 0.25f + random.nextFloat() * 0.25f
-                else -> 0.38f + random.nextFloat() * 0.42f
+                SoundChannelId.BINAURAL_DELTA -> 0.34f + random.nextFloat() * 0.14f
+                SoundChannelId.DISTANT_THUNDER -> 0.28f + random.nextFloat() * 0.22f
+                else -> 0.40f + random.nextFloat() * 0.38f
             }
         }
         val pans = picked.associateWith { (random.nextFloat() - 0.5f) * 0.7f }

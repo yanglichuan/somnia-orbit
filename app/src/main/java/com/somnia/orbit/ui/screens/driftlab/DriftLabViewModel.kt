@@ -65,12 +65,18 @@ class DriftLabViewModel(
         }
     }
 
+    fun selectPondInstrument(instrument: PondInstrument) {
+        _uiState.update { it.copy(pondInstrument = instrument) }
+        soundController.playInteractiveChime(instrument.chimeType, 0.5f)
+    }
+
     fun togglePondAutoRain(enabled: Boolean) {
         _uiState.update { it.copy(isPondAutoRainEnabled = enabled) }
     }
 
     fun triggerWaterDropChime(normalizedX: Float) {
-        soundController.playInteractiveChime(InteractiveChimeType.WATER_DROP, normalizedX.coerceIn(0f, 1f))
+        val instrument = _uiState.value.pondInstrument
+        soundController.playInteractiveChime(instrument.chimeType, normalizedX.coerceIn(0f, 1f))
     }
 
     fun toggleSheepAutoCruise(enabled: Boolean) {

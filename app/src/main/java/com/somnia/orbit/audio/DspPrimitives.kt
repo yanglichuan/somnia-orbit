@@ -4,6 +4,8 @@ import kotlin.math.PI
 import kotlin.math.cos
 import kotlin.math.sin
 
+private const val TWO_PI_PRIM = 2.0 * PI
+
 /**
  * Reusable mutable stereo sample holder preventing heap allocations inside audio render loops.
  */
@@ -73,7 +75,7 @@ class BrownNoiseFilter(private val leak: Float = 0.996f) {
 }
 
 /**
- * Second-order IIR biquad filter supporting low-pass and band-pass vocal/ambient shaping.
+ * Second-order IIR biquad filter supporting low-pass and band-pass ambient shaping.
  */
 class BiquadFilter {
     private var b0 = 1f
@@ -89,7 +91,7 @@ class BiquadFilter {
     /** Configures a resonant low-pass filter at [cutoffHz] with quality factor [q]. */
     fun configureLowPass(sampleRate: Int, cutoffHz: Float, q: Float = 0.707f) {
         val clampedCutoff = cutoffHz.coerceIn(20f, sampleRate * 0.45f)
-        val omega = 2.0 * PI * clampedCutoff / sampleRate
+        val omega = TWO_PI_PRIM * clampedCutoff / sampleRate
         val alpha = sin(omega) / (2.0 * q.coerceAtLeast(0.1f))
         val cosW = cos(omega)
         val a0 = 1.0 + alpha
@@ -103,7 +105,7 @@ class BiquadFilter {
     /** Configures a constant-skirt-gain band-pass filter centered at [centerHz]. */
     fun configureBandPass(sampleRate: Int, centerHz: Float, q: Float = 2.5f) {
         val clampedCenter = centerHz.coerceIn(40f, sampleRate * 0.45f)
-        val omega = 2.0 * PI * clampedCenter / sampleRate
+        val omega = TWO_PI_PRIM * clampedCenter / sampleRate
         val alpha = sin(omega) / (2.0 * q.coerceAtLeast(0.2f))
         val cosW = cos(omega)
         val a0 = 1.0 + alpha
@@ -122,6 +124,78 @@ class BiquadFilter {
         y2 = y1
         y1 = if (output.isFinite()) output else 0f
         return y1
+    }
+}
+
+/**
+ * Reusable pitched bubble/droplet oscillator with natural upward pitch chirp realism.
+ */
+class WaterDropletVoice {
+    var isActive = false
+    private var phase = 0.0
+    private var baseHz = 800.0
+    private var env = 0f
+    private var initialAmp = 0.3f
+    private var decayRate = 0.993f
+    private var pan = 0.5f
+
+    /** Triggers a new water droplet sound at [freqHz] with stereo [stereoPan]. */
+    fun trigger(freqHz: Double, amplitude: Float, decayFactor: Float, stereoPan: Float) {
+        isActive = true
+        phase = 0.0
+        baseHz = freqHz
+        initialAmp = amplitude.coerceAtLeast(0.05f)
+        env = initialAmp
+        decayRate = decayFactor
+        pan = stereoPan.coerceIn(0f, 1f)
+    }
+
+    /** Adds this droplet's current sample into [out]. */
+    fun renderAdd(sampleRate: Int, out: StereoFrame) {
+        if (!isActive) return
+        val progress = (1f - (env / initialAmp)).coerceIn(0f, 1f)
+        val instantHz = baseHz * (1.0 + 0.32 * progress)
+        val sample = sin(phase).toFloat() * env
+        out.left += sample * (1f - pan * 0.6f)
+        out.right += sample * (0.4f + pan * 0.6f)
+        phase += TWO_PI_PRIM * instantHz / sampleRate
+        env *= decayRate
+        if (env < 0.001f) {
+            isActive = false
+        }
+    }
+}
+
+/**
+ * Fixed-buffer stereo ping-pong delay tank adding warm spatial depth to melodic & water cues.
+ */
+class StereoEchoTank(sampleRate: Int) {
+    private val leftDelaySamples = (sampleRate * 0.26f).toInt().coerceAtLeast(1)
+    private val rightDelaySamples = (sampleRate * 0.37f).toInt().coerceAtLeast(1)
+    private val leftBuffer = FloatArray(leftDelaySamples)
+    private val rightBuffer = FloatArray(rightDelaySamples)
+    private var leftIndex = 0
+    private var rightIndex = 0
+    private var dampLeft = 0f
+    private var dampRight = 0f
+
+    /** Processes wet send stereo frame [wetIn] and writes ambient echo tail into [echoOut]. */
+    fun process(wetInLeft: Float, wetInRight: Float, echoOut: StereoFrame) {
+        val tapLeft = leftBuffer[leftIndex]
+        val tapRight = rightBuffer[rightIndex]
+
+        // Soft one-pole low-pass damping inside feedback loop for warm analog decay
+        dampLeft = dampLeft * 0.42f + tapLeft * 0.58f
+        dampRight = dampRight * 0.42f + tapRight * 0.58f
+
+        leftBuffer[leftIndex] = fastSoftClip(wetInLeft + dampRight * 0.44f)
+        rightBuffer[rightIndex] = fastSoftClip(wetInRight + dampLeft * 0.44f)
+
+        leftIndex = (leftIndex + 1) % leftDelaySamples
+        rightIndex = (rightIndex + 1) % rightDelaySamples
+
+        echoOut.left = tapLeft * 0.42f
+        echoOut.right = tapRight * 0.42f
     }
 }
 

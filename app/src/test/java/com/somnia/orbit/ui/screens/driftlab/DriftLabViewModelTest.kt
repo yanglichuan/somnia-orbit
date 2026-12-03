@@ -45,6 +45,11 @@ class DriftLabViewModelTest {
         assertEquals(initialSheep + 1, viewModel.uiState.value.sheepCountedTotal)
         assertTrue(soundController.triggeredChimes.any { it.first == InteractiveChimeType.SHEEP_PLUCK })
 
+        viewModel.selectPondInstrument(PondInstrument.STAR_HARP)
+        viewModel.triggerWaterDropChime(0.8f)
+        assertEquals(PondInstrument.STAR_HARP, viewModel.uiState.value.pondInstrument)
+        assertTrue(soundController.triggeredChimes.any { it.first == InteractiveChimeType.HARP_PLUCK })
+
         collectJob.cancel()
     }
 }

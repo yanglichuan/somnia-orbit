@@ -19,8 +19,8 @@ data class RenderMetrics(
 )
 
 /**
- * Pure Kotlin real-time DSP ambient mixer combining all 10 procedural generators and interactive chimes.
- * Thread-safe parameter updates via atomic volatile snapshots with smooth sample-by-sample slewing.
+ * Pure Kotlin real-time DSP ambient mixer combining 24 procedural generators,
+ * stereo ping-pong echo tank, and polyphonic interactive chimes.
  */
 class AmbientMixRenderer(
     private val sampleRate: Int = 44_100
@@ -29,6 +29,10 @@ class AmbientMixRenderer(
     private val generators = Array(channels.size) { index ->
         ChannelGeneratorFactory.create(channels[index], seedOffset = index.toLong() + 1L)
     }
+    private val echoRoutedFlags = BooleanArray(channels.size) { index ->
+        ChannelGeneratorFactory.usesEchoTank(channels[index])
+    }
+    private val echoTank = StereoEchoTank(sampleRate)
     private val chimeBank = OneShotChimeBank()
 
     @Volatile
@@ -54,6 +58,7 @@ class AmbientMixRenderer(
 
     private val channelFrame = StereoFrame()
     private val chimeFrame = StereoFrame()
+    private val echoFrame = StereoFrame()
     private val smoothedSpectrum = FloatArray(SPECTRUM_BAND_COUNT)
 
     /** Updates channel volumes and spatial pans atomically for the next render pass. */
@@ -90,7 +95,6 @@ class AmbientMixRenderer(
 
     /**
      * Renders [frameCount] stereo 16-bit PCM frames into [interleavedPcmOut] (length >= frameCount * 2).
-     * Returns RMS energy and 16-band visualizer values derived from live audio output.
      */
     fun renderBuffer(interleavedPcmOut: ShortArray, frameCount: Int): RenderMetrics {
         val volTargets = targetVolumes
@@ -113,36 +117,48 @@ class AmbientMixRenderer(
 
             var leftMix = 0f
             var rightMix = 0f
+            var echoSendLeft = 0f
+            var echoSendRight = 0f
             val ambientEnvelope = currentMaster * currentAmbientGate * currentFadeMultiplier
 
             for (i in generators.indices) {
-                val volDiff = volTargets[i] - currentVolumes[i]
-                currentVolumes[i] += volDiff * GAIN_SLEW_ALPHA
+                currentVolumes[i] += (volTargets[i] - currentVolumes[i]) * GAIN_SLEW_ALPHA
                 currentPans[i] += (panTargets[i] - currentPans[i]) * GAIN_SLEW_ALPHA
 
                 val effectiveGain = currentVolumes[i] * ambientEnvelope
                 if (effectiveGain > 0.0004f) {
                     generators[i].renderNext(sampleRate, channelFrame)
                     val pan = currentPans[i]
-                    val leftPanGain = (1f - pan.coerceAtLeast(0f)) * effectiveGain
-                    val rightPanGain = (1f + pan.coerceAtMost(0f)) * effectiveGain
-                    leftMix += channelFrame.left * leftPanGain
-                    rightMix += channelFrame.right * rightPanGain
+                    val leftSample = channelFrame.left * (1f - pan.coerceAtLeast(0f)) * effectiveGain
+                    val rightSample = channelFrame.right * (1f + pan.coerceAtMost(0f)) * effectiveGain
+                    leftMix += leftSample
+                    rightMix += rightSample
+                    if (echoRoutedFlags[i]) {
+                        echoSendLeft += leftSample * 0.55f
+                        echoSendRight += rightSample * 0.55f
+                    }
                 }
             }
 
             if (chimeBank.renderNext(sampleRate, chimeFrame)) {
                 hadChimeAudio = true
-                leftMix += chimeFrame.left * currentMaster
-                rightMix += chimeFrame.right * currentMaster
+                val chimeLeft = chimeFrame.left * currentMaster
+                val chimeRight = chimeFrame.right * currentMaster
+                leftMix += chimeLeft
+                rightMix += chimeRight
+                echoSendLeft += chimeLeft * 0.65f
+                echoSendRight += chimeRight * 0.65f
             }
 
-            val softLeft = fastSoftClip(leftMix * 0.78f)
-            val softRight = fastSoftClip(rightMix * 0.78f)
+            echoTank.process(echoSendLeft, echoSendRight, echoFrame)
+            val softLeft = fastSoftClip((leftMix + echoFrame.left) * 0.85f)
+            val softRight = fastSoftClip((rightMix + echoFrame.right) * 0.85f)
 
             val outOffset = frameIndex * 2
-            interleavedPcmOut[outOffset] = (softLeft * Short.MAX_VALUE).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
-            interleavedPcmOut[outOffset + 1] = (softRight * Short.MAX_VALUE).toInt().coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            interleavedPcmOut[outOffset] = (softLeft * Short.MAX_VALUE).toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
+            interleavedPcmOut[outOffset + 1] = (softRight * Short.MAX_VALUE).toInt()
+                .coerceIn(Short.MIN_VALUE.toInt(), Short.MAX_VALUE.toInt()).toShort()
 
             val mono = (softLeft + softRight) * 0.5f
             sumSquares += (mono * mono).toDouble()
@@ -154,7 +170,7 @@ class AmbientMixRenderer(
         }
 
         val rms = sqrt((sumSquares / frameCount.coerceAtLeast(1)).coerceAtLeast(0.0)).toFloat().coerceIn(0f, 1f)
-        val bands = buildSpectrumBands(frameCount, lowBandAcc, midBandAcc, highBandAcc, volTargets, ambientEnvelope = currentMaster * currentAmbientGate * currentFadeMultiplier)
+        val bands = buildSpectrumBands(frameCount, lowBandAcc, midBandAcc, highBandAcc, volTargets, currentMaster * currentAmbientGate * currentFadeMultiplier)
         return RenderMetrics(
             rmsEnergy = rms,
             spectrumBands = bands,

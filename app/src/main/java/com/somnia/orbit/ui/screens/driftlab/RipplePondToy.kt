@@ -13,6 +13,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChip
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch
@@ -52,7 +54,9 @@ private class PondRipple(
  */
 @Composable
 fun RipplePondToy(
+    selectedInstrument: PondInstrument,
     isAutoRainEnabled: Boolean,
+    onSelectInstrument: (PondInstrument) -> Unit,
     onToggleAutoRain: (Boolean) -> Unit,
     onTriggerWaterNote: (Float) -> Unit
 ) {
@@ -215,21 +219,44 @@ fun RipplePondToy(
             color = colors.cardSurface,
             border = BorderStroke(1.dp, colors.cardBorder)
         ) {
-            Row(
+            Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
+                    .padding(horizontal = 16.dp, vertical = 12.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                Column(modifier = Modifier.weight(1f)) {
-                    Text("自动微雨涟漪", style = MaterialTheme.typography.titleMedium, color = colors.inkPrimary)
-                    Text("静静凝视湖面微雨自然消散", style = MaterialTheme.typography.bodyMedium, color = colors.inkSecondary)
-                }
-                Switch(
-                    checked = isAutoRainEnabled,
-                    onCheckedChange = onToggleAutoRain
+                Text(
+                    text = "湖面触控乐器音色（内置空间回响）",
+                    style = MaterialTheme.typography.titleMedium,
+                    color = colors.inkPrimary
                 )
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    PondInstrument.entries.forEach { instrument ->
+                        FilterChip(
+                            selected = selectedInstrument == instrument,
+                            onClick = { onSelectInstrument(instrument) },
+                            label = { Text(instrument.label) },
+                            colors = FilterChipDefaults.filterChipColors(
+                                selectedContainerColor = colors.accentSoft,
+                                selectedLabelColor = colors.accent
+                            )
+                        )
+                    }
+                }
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Column(modifier = Modifier.weight(1f)) {
+                        Text("自动微雨涟漪", style = MaterialTheme.typography.titleMedium, color = colors.inkPrimary)
+                        Text("静静凝视湖面微雨自然消散", style = MaterialTheme.typography.bodyMedium, color = colors.inkSecondary)
+                    }
+                    Switch(
+                        checked = isAutoRainEnabled,
+                        onCheckedChange = onToggleAutoRain
+                    )
+                }
             }
         }
     }
