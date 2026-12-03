@@ -1,0 +1,42 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <!-- Outer subtle orbital ring -->
+    <path
+        android:fillColor="@android:color/transparent"
+        android:pathData="M24,62 C24,44 40,30 60,34 C76,37 86,52 82,66 C78,79 62,84 46,80"
+        android:strokeAlpha="0.55"
+        android:strokeColor="#5CE1E6"
+        android:strokeLineCap="round"
+        android:strokeWidth="2.2" />
+    <!-- Glowing crescent moon -->
+    <path android:pathData="M58,28 C44,28 33,39 33,54 C33,69 44,80 58,80 C65,80 71,77 75,72 C65,73 56,65 56,54 C56,43 65,35 75,36 C71,31 65,28 58,28 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:endX="74"
+                android:endY="80"
+                android:startX="34"
+                android:startY="28"
+                android:type="linear">
+                <item android:color="#F8FAFC" android:offset="0" />
+                <item android:color="#7DD3FC" android:offset="0.55" />
+                <item android:color="#A78BFA" android:offset="1" />
+            </gradient>
+        </aapt:attr>
+    </path>
+    <!-- Orbiting companion star -->
+    <path
+        android:fillColor="#FBBF24"
+        android:pathData="M73,45 L75,50 L80,52 L75,54 L73,59 L71,54 L66,52 L71,50 Z" />
+    <!-- Small star accents -->
+    <path
+        android:fillColor="#5CE1E6"
+        android:pathData="M31,37m-1.8,0a1.8,1.8 0,1 1,3.6 0a1.8,1.8 0,1 1,-3.6 0" />
+    <path
+        android:fillColor="#C084FC"
+        android:pathData="M76,72m-1.6,0a1.6,1.6 0,1 1,3.2 0a1.6,1.6 0,1 1,-3.2 0" />
+</vector>
